@@ -47,3 +47,14 @@ h2{font-size:clamp(2.3rem,1rem + 5.2vw,5.6rem);line-height:1.14;letter-spacing:-
 @media(prefers-reduced-motion:no-preference){.fv__p::before{transform:translate(calc(var(--q,0)*-6vw),calc(var(--q,0)*30vw));animation:sunup 1.5s cubic-bezier(.16,1,.3,1) both}@keyframes sunup{from{transform:translateY(46vw)}}.js .fv .fv__m{opacity:1;translate:0 calc(var(--q,0)*6vh);animation:up 1.2s .15s cubic-bezier(.2,1.3,.4,1) both}@keyframes up{from{transform:translateY(70%) rotate(5deg)}}.spec::before{background-position-x:var(--road,0)}
 .js .fv .ln{animation:none}.fv h1 .ch{--cf:translateY(-1.1em) rotate(-9deg);--cd:38ms;transition-timing-function:cubic-bezier(.3,1.5,.5,1)!important}.js .steps .im:not(.in) img{transform:scale(1.3)}
 .js .why li .fig b{display:inline-block;transition:transform 1.2s cubic-bezier(.16,1,.3,1)}.js .why li:not(.in) .fig b{transform:translateX(-55vw) skewX(16deg)}.js .why li[data-r]:not(.in){transform:none}.why{overflow:clip}}
+
+/* 最初の画面：荷台が看板になるトラック（立体が使えるときだけ） */
+.fv__3{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.st3 .fv{background:linear-gradient(#ff5a1a,#ff8a3a 46%,#ffb45c 78%)}.st3 .fv__p::before{display:none}.st3 .spec::before{display:none}
+.st3 .fv .sp1 .ch{opacity:1!important;transform:none!important;transition:none!important}
+.st3 .fv :is(.tag,h1){transform:translate3d(var(--tx,0px),var(--ty,0px),0)}
+.st3 .fv:not(.rdy):not(.slow) :is(.tag,h1){opacity:0}
+.st3 .fv__m,.st3 .fv__m img{transition:none!important;opacity:1!important;clip-path:none!important;transform:none}.st3 .fv .fv__m{transform:translate3d(var(--mx,0px),var(--my,104%),0)!important}.st3 .slow .fv__m{--my:0%}
+@media(min-width:801px){.st3 .fv{min-height:min(900px,calc(100svh - 106px));--cab:min(23.5vw,366px)}.st3 .fv__t{position:static;width:auto;margin:0 0 0 calc(max(0px,(100vw - 1560px)/2) + var(--cab) + 34px);padding:min(54px,6.4svh) 0 calc(var(--rd) + min(20svh,176px))}.st3 .fv h1{font-size:min(5.65vw,6.1rem,10.8svh);line-height:1.14;margin:.22em 0 .3em}.st3 .fv .ln:nth-child(-n+2){display:inline}.st3 .fv .ln:nth-child(3){margin-left:0}.st3 .fv :is(.fv__c,.ctas){transform:translate3d(var(--tx,0px),var(--ty,0px),0)}.st3 .fv:not(.rdy):not(.slow) :is(.fv__c,.ctas){opacity:0}.st3 .fv__m{right:max(0px,calc((100vw - 1560px)/2));height:min(88%,37vw)}}
+@media(max-width:800px){.st3 .fv__p{height:min(86vw,520px);margin-top:0;clip-path:inset(-60vw 0 0)}.st3 .fv .tag{margin-top:44px}.st3 .fv__m{height:min(80vw,480px);right:auto;left:50%;margin-left:calc(min(80vw,480px)*-.34)}.st3 .fv :is(.tag,h1){margin-left:22px}.st3 .fv h1{font-size:min(13.6vw,6.6rem)}.st3 .spec{z-index:3}}
+.st3 .fv :is(.tag,h1,.fv__c,.ctas){transition:none!important}
