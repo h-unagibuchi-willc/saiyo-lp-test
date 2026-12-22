@@ -8,9 +8,10 @@ function out(int $code, bool $ok, array $more = []): void { http_response_code($
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') out(405, false);
 $c = @include __DIR__ . '/mail-config.php';
-if (!is_array($c) || empty($c['to']) || empty($c['from'])) out(500, false);
+if (!is_array($c) || empty($c['to']) || empty($c['from']) || empty($c['host'])) out(500, false);
+define('HOST', $c['host']); // このサイトのドメイン（mail-config.php で決める）
 $origin = parse_url($_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '', PHP_URL_HOST);
-if ($origin !== 'saiyo-lp.willc.co.jp') out(403, false);
+if ($origin !== HOST) out(403, false);
 if (($_POST['fax_number'] ?? '') !== '') out(200, true); // 人には見えない欄。埋まっていれば迷惑送信とみなして送らない
 
 $line = function (string $k, int $max): string {
@@ -32,7 +33,7 @@ if ($h) {
 
 $or = fn(string $v): string => $v === '' ? '（未記入）' : $v;
 $body = implode("\n", [
-  '「最強の採用LP制作」のページから、申し込みがありました。',
+  '「最強の採用LP制作」' . ($c['label'] ?? '') . 'のページから、申し込みがありました。',
   '2営業日以内に、メールでご連絡ください（ページにそう書いています）。', '',
   '会社名：' . $company, 'お名前：' . $name, 'メール：' . $email, '電話番号：' . $or($tel), '募集したい職種：' . $or($job), '今のホームページ：' . $or($url),
   '写真：' . (($_POST['shoot'] ?? '0') === '1' ? '撮影も頼む（＋10万円）' : '写真がある'), '',
@@ -51,10 +52,10 @@ function deliver(string $to, string $from, string $data, string $mx = 'smtp.goog
     if ((int) substr($l, 0, 3) !== $want) throw new RuntimeException(trim($l));
   };
   try {
-    $say(null, 220); $say('EHLO saiyo-lp.willc.co.jp', 250); $say('STARTTLS', 220);
+    $say(null, 220); $say('EHLO ' . HOST, 250); $say('STARTTLS', 220);
     stream_context_set_option($s, 'ssl', 'peer_name', $mx);
     if (!stream_socket_enable_crypto($s, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) throw new RuntimeException('tls');
-    $say('EHLO saiyo-lp.willc.co.jp', 250); $say("MAIL FROM:<$from>", 250); $say("RCPT TO:<$to>", 250); $say('DATA', 354);
+    $say('EHLO ' . HOST, 250); $say("MAIL FROM:<$from>", 250); $say("RCPT TO:<$to>", 250); $say('DATA', 354);
     $say($data . "\r\n.", 250); @fwrite($s, "QUIT\r\n"); fclose($s); return true;
   } catch (RuntimeException $e) { error_log('saiyo-lp form: ' . $e->getMessage()); @fclose($s); return false; }
 }
@@ -64,12 +65,12 @@ $enc = fn(string $v): string => mb_encode_mimeheader($v, 'UTF-8', 'B', "\r\n");
 function direct_mx(string $email): ?string {
   $d = strtolower(substr((string) strrchr($email, '@'), 1));
   if ($d === '' || $d === 'gmail.com' || !@getmxrr($d, $hosts, $w) || !$hosts) return null;
-  array_multisort($w, $hosts); $mx = strtolower(rtrim($hosts[0], '.')); $here = gethostbyname('saiyo-lp.willc.co.jp');
+  array_multisort($w, $hosts); $mx = strtolower(rtrim($hosts[0], '.')); $here = gethostbyname(HOST);
   if (preg_match('/(^|\.)(google|googlemail)\.com$/', $mx)) return $mx;
   return gethostbyname($d) === $here && gethostbyname($mx) !== $here ? $mx : null;
 }
 $mail = fn(string $to, string $fromName, string $replyTo, string $subject, string $text, array $more = []): array => [
-  'head' => array_merge(['Date: ' . date('r'), 'Message-ID: <' . bin2hex(random_bytes(12)) . '@saiyo-lp.willc.co.jp>',
+  'head' => array_merge(['Date: ' . date('r'), 'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . HOST . '>',
     'From: ' . $enc($fromName) . ' <' . $c['from'] . '>', 'Reply-To: <' . $replyTo . '>',
     'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64'], $more),
   'to' => $to, 'subject' => $enc($subject), 'body' => rtrim(chunk_split(base64_encode($text), 76, "\r\n")),
@@ -77,7 +78,7 @@ $mail = fn(string $to, string $fromName, string $replyTo, string $subject, strin
 $direct = fn(array $m, string $mx = 'smtp.google.com'): bool => deliver($m['to'], $c['from'], implode("\r\n", array_merge($m['head'], ['To: <' . $m['to'] . '>', 'Subject: ' . $m['subject'], '', $m['body']])), $mx);
 
 // 1. 営業チームへの通知。これが届いたときだけ、画面に「受け付けました」と出す
-if (!$direct($mail($c['to'], '採用LP 申し込みフォーム', $email, '【採用LP】申し込み：' . $company, $body))) out(502, false);
+if (!$direct($mail($c['to'], '採用LP 申し込みフォーム', $email, '【採用LP' . ($c['label'] ?? '') . '】申し込み：' . $company, $body))) out(502, false);
 
 // 2. 申し込んだ方への確認メール。送れなくても申し込みは成立しているので、記録だけして先へ進む
 //    他人のアドレスを入れて迷惑メールに使われないよう、入力内容は載せない。名前も、URLなどが混ざっていれば載せない
@@ -91,7 +92,7 @@ if (!is_file($key) || filemtime($key) < time() - 600) { // 同じアドレスへ
     '2営業日以内に、作る内容と費用をメールでお送りします。',
     'ご契約は、お送りする内容と費用をご確認いただいたあとになります。お申し込みの時点では、費用はかかりません。', '',
     'ご不明な点は、このメールにそのままご返信ください。', '',
-    'ウィルク株式会社', 'https://saiyo-lp.willc.co.jp/',
+    'ウィルク株式会社', 'https://' . HOST . '/',
   ]), ['Auto-Submitted: auto-replied']);
   $mx = direct_mx($email);
   if ($mx !== null && $direct($reply, $mx)) $via = 'direct';
