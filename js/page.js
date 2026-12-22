@@ -37,5 +37,5 @@
   $$('[required]', form).forEach(i => i.addEventListener(i.type === 'checkbox' ? 'change' : 'blur', () => i.hasAttribute('aria-invalid') && chk(i)));
   form.addEventListener('submit', async e => { e.preventDefault(); const bad = $$('[required]', form).filter(i => !chk(i)); if (bad.length) { bad[0].focus(); return; }
     if (!form.dataset.endpoint) { msg.textContent = 'このフォームは準備中です。入力内容は送信されていません。'; return; }
-    try { const r = await fetch(form.dataset.endpoint, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } }); if (!r.ok) throw 0; form.reset(); sync('0'); msg.textContent = 'お申し込みを受け付けました。2営業日以内に、メールでご連絡します。'; } catch { msg.textContent = '送信できませんでした。時間をおいて、もう一度お試しください。'; } });
+    if (form.dataset.busy) return; form.dataset.busy = 1; msg.textContent = '送信しています。'; try { const r = await fetch(form.dataset.endpoint, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } }); if (!r.ok) throw 0; window.track && track('generate_lead', { shoot: $('[name=shoot]:checked').value === '1' ? '撮影あり' : '撮影なし' }); form.reset(); sync('0'); msg.textContent = 'お申し込みを受け付けました。2営業日以内に、メールでご連絡します。'; } catch { msg.textContent = '送信できませんでした。時間をおいて、もう一度お試しください。'; } delete form.dataset.busy; });
 })();
