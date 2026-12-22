@@ -60,11 +60,32 @@ function deliver(string $to, string $from, string $data): bool {
 }
 mb_internal_encoding('UTF-8');
 $enc = fn(string $v): string => mb_encode_mimeheader($v, 'UTF-8', 'B', "\r\n");
-$data = implode("\r\n", [
-  'Date: ' . date('r'), 'Message-ID: <' . bin2hex(random_bytes(12)) . '@saiyo-lp.willc.co.jp>',
-  'From: ' . $enc('採用LP 申し込みフォーム') . ' <' . $c['from'] . '>', 'To: <' . $c['to'] . '>', 'Reply-To: <' . $email . '>',
-  'Subject: ' . $enc('【採用LP】申し込み：' . $company), 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
-  rtrim(chunk_split(base64_encode($body), 76, "\r\n")),
-]);
-$ok = deliver($c['to'], $c['from'], $data);
-out($ok ? 200 : 502, $ok);
+$mail = fn(string $to, string $fromName, string $replyTo, string $subject, string $text, array $more = []): array => [
+  'head' => array_merge(['Date: ' . date('r'), 'Message-ID: <' . bin2hex(random_bytes(12)) . '@saiyo-lp.willc.co.jp>',
+    'From: ' . $enc($fromName) . ' <' . $c['from'] . '>', 'Reply-To: <' . $replyTo . '>',
+    'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64'], $more),
+  'to' => $to, 'subject' => $enc($subject), 'body' => rtrim(chunk_split(base64_encode($text), 76, "\r\n")),
+];
+$direct = fn(array $m): bool => deliver($m['to'], $c['from'], implode("\r\n", array_merge($m['head'], ['To: <' . $m['to'] . '>', 'Subject: ' . $m['subject'], '', $m['body']])));
+
+// 1. 営業チームへの通知。これが届いたときだけ、画面に「受け付けました」と出す
+if (!$direct($mail($c['to'], '採用LP 申し込みフォーム', $email, '【採用LP】申し込み：' . $company, $body))) out(502, false);
+
+// 2. 申し込んだ方への確認メール。送れなくても申し込みは成立しているので、記録だけして先へ進む
+//    他人のアドレスを入れて迷惑メールに使われないよう、入力内容は載せない。名前も、URLなどが混ざっていれば載せない
+$key = sys_get_temp_dir() . '/saiyolp_r_' . hash('sha256', strtolower($email) . __DIR__);
+if (!is_file($key) || filemtime($key) < time() - 600) { // 同じアドレスへは10分に1通まで
+  @touch($key);
+  $hello = mb_strlen($name) <= 30 && !preg_match('~[/:@.．。<>]|www|http~iu', $name) ? $name . " 様\n\n" : '';
+  $reply = $mail($email, 'ウィルク株式会社', $c['to'], '【最強の採用LP制作】お申し込みを受け付けました', $hello . implode("\n", [
+    '「最強の採用LP制作」にお申し込みいただき、ありがとうございます。',
+    '2営業日以内に、作る内容と費用をメールでお送りします。',
+    'ご契約は、内容をご確認いただいたあとです。この時点で費用はかかりません。', '',
+    'ご不明な点は、このメールにそのままご返信ください。', '',
+    'ウィルク株式会社', 'https://saiyo-lp.willc.co.jp/',
+  ]), ['Auto-Submitted: auto-replied']);
+  $sent = preg_match('/@willc\.co\.jp$/i', $email) ? $direct($reply)
+    : @mail($email, $reply['subject'], $reply['body'], implode("\r\n", $reply['head']), '-f' . $c['from']);
+  if (!$sent) error_log('saiyo-lp form: confirmation not sent');
+}
+out(200, true);
