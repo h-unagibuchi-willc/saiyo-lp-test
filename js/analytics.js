@@ -1,6 +1,6 @@
 /* 計測（GA4・Clarity）。公開先のドメインで開いたときだけ動く。番号が空なら何も読み込まない */
 (() => {
-  const GA = '', CLARITY = 'zwwzs0e4gw';
+  const GA = 'G-K30F9XS0Y3', CLARITY = 'zwwzs0e4gw';
   const on = location.hostname === 'saiyo-lp.willc.co.jp', add = src => { const s = document.createElement('script'); s.async = true; s.src = src; document.head.append(s); };
   window.dataLayer = window.dataLayer || []; function gtag() { dataLayer.push(arguments); }
   window.track = (name, p = {}) => { if (!on) return; if (GA) gtag('event', name, p); if (CLARITY && window.clarity) clarity('event', name); };
