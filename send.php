@@ -39,6 +39,32 @@ $body = implode("\n", [
   '受付：' . (new DateTime('now', new DateTimeZone('Asia/Tokyo')))->format('Y/m/d H:i'),
   'このメールに返信すると、申し込んだ方へ直接届きます。',
 ]);
-mb_language('uni'); mb_internal_encoding('UTF-8');
-$ok = mb_send_mail($c['to'], '【採用LP】申し込み：' . $company, $body, 'From: ' . mb_encode_mimeheader('採用LP 申し込みフォーム') . ' <' . $c['from'] . ">\r\nReply-To: " . $email, '-f' . $c['from']);
-out($ok ? 200 : 500, (bool) $ok);
+// Xserver の mail() は @willc.co.jp 宛てを Google へ出さず、サーバー内で処理してしまう。
+// そのため、Google の受信サーバー（MX）へ直接渡す。受け取りの返事が確認できたときだけ「成功」とする
+function deliver(string $to, string $from, string $data): bool {
+  $s = @stream_socket_client('tcp://smtp.google.com:25', $no, $er, 10);
+  if (!$s) { error_log("saiyo-lp form: connect $no"); return false; }
+  stream_set_timeout($s, 15);
+  $say = function (?string $cmd, int $want) use ($s): void {
+    if ($cmd !== null) fwrite($s, $cmd . "\r\n");
+    do { $l = fgets($s, 1024); if ($l === false) throw new RuntimeException('no reply'); } while (isset($l[3]) && $l[3] === '-');
+    if ((int) substr($l, 0, 3) !== $want) throw new RuntimeException(trim($l));
+  };
+  try {
+    $say(null, 220); $say('EHLO saiyo-lp.willc.co.jp', 250); $say('STARTTLS', 220);
+    stream_context_set_option($s, 'ssl', 'peer_name', 'smtp.google.com');
+    if (!stream_socket_enable_crypto($s, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) throw new RuntimeException('tls');
+    $say('EHLO saiyo-lp.willc.co.jp', 250); $say("MAIL FROM:<$from>", 250); $say("RCPT TO:<$to>", 250); $say('DATA', 354);
+    $say($data . "\r\n.", 250); @fwrite($s, "QUIT\r\n"); fclose($s); return true;
+  } catch (RuntimeException $e) { error_log('saiyo-lp form: ' . $e->getMessage()); @fclose($s); return false; }
+}
+mb_internal_encoding('UTF-8');
+$enc = fn(string $v): string => mb_encode_mimeheader($v, 'UTF-8', 'B', "\r\n");
+$data = implode("\r\n", [
+  'Date: ' . date('r'), 'Message-ID: <' . bin2hex(random_bytes(12)) . '@saiyo-lp.willc.co.jp>',
+  'From: ' . $enc('採用LP 申し込みフォーム') . ' <' . $c['from'] . '>', 'To: <' . $c['to'] . '>', 'Reply-To: <' . $email . '>',
+  'Subject: ' . $enc('【採用LP】申し込み：' . $company), 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
+  rtrim(chunk_split(base64_encode($body), 76, "\r\n")),
+]);
+$ok = deliver($c['to'], $c['from'], $data);
+out($ok ? 200 : 502, $ok);
