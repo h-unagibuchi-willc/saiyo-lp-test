@@ -4,7 +4,7 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex');
-function out(int $code, bool $ok): void { http_response_code($code); echo json_encode(['ok' => $ok]); exit; }
+function out(int $code, bool $ok, array $more = []): void { http_response_code($code); echo json_encode(['ok' => $ok] + $more); exit; }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') out(405, false);
 $c = @include __DIR__ . '/mail-config.php';
@@ -39,10 +39,10 @@ $body = implode("\n", [
   '受付：' . (new DateTime('now', new DateTimeZone('Asia/Tokyo')))->format('Y/m/d H:i'),
   'このメールに返信すると、申し込んだ方へ直接届きます。',
 ]);
-// Xserver の mail() は @willc.co.jp 宛てを Google へ出さず、サーバー内で処理してしまう。
-// そのため、Google の受信サーバー（MX）へ直接渡す。受け取りの返事が確認できたときだけ「成功」とする
-function deliver(string $to, string $from, string $data): bool {
-  $s = @stream_socket_client('tcp://smtp.google.com:25', $no, $er, 10);
+// Xserver の mail() は、同じサーバーに載っているドメイン（willc.co.jp、w-ace.co.jp など）宛てを
+// 外へ出さず、サーバー内で処理してしまう。そのため、宛先の受信サーバー（MX）へ直接渡す。受け取りの返事が確認できたときだけ「成功」とする
+function deliver(string $to, string $from, string $data, string $mx = 'smtp.google.com'): bool {
+  $s = @stream_socket_client("tcp://$mx:25", $no, $er, 10);
   if (!$s) { error_log("saiyo-lp form: connect $no"); return false; }
   stream_set_timeout($s, 15);
   $say = function (?string $cmd, int $want) use ($s): void {
@@ -52,7 +52,7 @@ function deliver(string $to, string $from, string $data): bool {
   };
   try {
     $say(null, 220); $say('EHLO saiyo-lp.willc.co.jp', 250); $say('STARTTLS', 220);
-    stream_context_set_option($s, 'ssl', 'peer_name', 'smtp.google.com');
+    stream_context_set_option($s, 'ssl', 'peer_name', $mx);
     if (!stream_socket_enable_crypto($s, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) throw new RuntimeException('tls');
     $say('EHLO saiyo-lp.willc.co.jp', 250); $say("MAIL FROM:<$from>", 250); $say("RCPT TO:<$to>", 250); $say('DATA', 354);
     $say($data . "\r\n.", 250); @fwrite($s, "QUIT\r\n"); fclose($s); return true;
@@ -60,20 +60,29 @@ function deliver(string $to, string $from, string $data): bool {
 }
 mb_internal_encoding('UTF-8');
 $enc = fn(string $v): string => mb_encode_mimeheader($v, 'UTF-8', 'B', "\r\n");
+// 直接渡すべき宛先なら、その受信サーバーの名前を返す。対象は Google Workspace を使う会社と、このサーバーに載っているドメイン
+function direct_mx(string $email): ?string {
+  $d = strtolower(substr((string) strrchr($email, '@'), 1));
+  if ($d === '' || $d === 'gmail.com' || !@getmxrr($d, $hosts, $w) || !$hosts) return null;
+  array_multisort($w, $hosts); $mx = strtolower(rtrim($hosts[0], '.')); $here = gethostbyname('saiyo-lp.willc.co.jp');
+  if (preg_match('/(^|\.)(google|googlemail)\.com$/', $mx)) return $mx;
+  return gethostbyname($d) === $here && gethostbyname($mx) !== $here ? $mx : null;
+}
 $mail = fn(string $to, string $fromName, string $replyTo, string $subject, string $text, array $more = []): array => [
   'head' => array_merge(['Date: ' . date('r'), 'Message-ID: <' . bin2hex(random_bytes(12)) . '@saiyo-lp.willc.co.jp>',
     'From: ' . $enc($fromName) . ' <' . $c['from'] . '>', 'Reply-To: <' . $replyTo . '>',
     'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64'], $more),
   'to' => $to, 'subject' => $enc($subject), 'body' => rtrim(chunk_split(base64_encode($text), 76, "\r\n")),
 ];
-$direct = fn(array $m): bool => deliver($m['to'], $c['from'], implode("\r\n", array_merge($m['head'], ['To: <' . $m['to'] . '>', 'Subject: ' . $m['subject'], '', $m['body']])));
+$direct = fn(array $m, string $mx = 'smtp.google.com'): bool => deliver($m['to'], $c['from'], implode("\r\n", array_merge($m['head'], ['To: <' . $m['to'] . '>', 'Subject: ' . $m['subject'], '', $m['body']])), $mx);
 
 // 1. 営業チームへの通知。これが届いたときだけ、画面に「受け付けました」と出す
 if (!$direct($mail($c['to'], '採用LP 申し込みフォーム', $email, '【採用LP】申し込み：' . $company, $body))) out(502, false);
 
 // 2. 申し込んだ方への確認メール。送れなくても申し込みは成立しているので、記録だけして先へ進む
 //    他人のアドレスを入れて迷惑メールに使われないよう、入力内容は載せない。名前も、URLなどが混ざっていれば載せない
-$key = sys_get_temp_dir() . '/saiyolp_r_' . hash('sha256', strtolower($email) . __DIR__);
+$key = sys_get_temp_dir() . '/saiyolp_r2_' . hash('sha256', strtolower($email) . __DIR__);
+$via = 'skip';
 if (!is_file($key) || filemtime($key) < time() - 600) { // 同じアドレスへは10分に1通まで
   @touch($key);
   $hello = mb_strlen($name) <= 30 && !preg_match('~[/:@.．。<>]|www|http~iu', $name) ? $name . " 様\n\n" : '';
@@ -84,8 +93,9 @@ if (!is_file($key) || filemtime($key) < time() - 600) { // 同じアドレスへ
     'ご不明な点は、このメールにそのままご返信ください。', '',
     'ウィルク株式会社', 'https://saiyo-lp.willc.co.jp/',
   ]), ['Auto-Submitted: auto-replied']);
-  $sent = preg_match('/@willc\.co\.jp$/i', $email) ? $direct($reply)
-    : @mail($email, $reply['subject'], $reply['body'], implode("\r\n", $reply['head']), '-f' . $c['from']);
-  if (!$sent) error_log('saiyo-lp form: confirmation not sent');
+  $mx = direct_mx($email);
+  if ($mx !== null && $direct($reply, $mx)) $via = 'direct';
+  else $via = @mail($email, $reply['subject'], $reply['body'], implode("\r\n", $reply['head']), '-f' . $c['from']) ? 'relay' : 'failed';
+  if ($via === 'failed') { error_log('saiyo-lp form: confirmation not sent'); @unlink($key); }
 }
-out(200, true);
+out(200, true, ['confirm' => $via]); // confirm は送り方の記録（direct＝相手の受信サーバーが受け取った／relay＝サーバーに任せた）
