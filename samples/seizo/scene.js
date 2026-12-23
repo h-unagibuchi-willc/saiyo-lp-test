@@ -51,11 +51,21 @@ function start(T) {
       root.position.y = -.35 * k1; C.position.set(Math.sin(az) * Math.cos(el) * far, Math.sin(el + m[1] * .12) * far, Math.cos(az) * Math.cos(el) * far); C.lookAt(0, 0, 0); root.rotation.z = turn;
       const sx = wide === 'hero' ? (nar ? 0 : -.2) : nar ? 0 : -.2, sy = nar ? (wide === 'hero' ? 0 : .17) : 0; C.setViewOffset(rw, rh, sx * rw, sy * rh, rw, rh); R.render(S, C); };
   }
-  // 最初の画面：ひとりでに箱ができあがり、スクロールすると板に戻っていく
-  const fv = document.querySelector('.fv'), hc = document.querySelector('.fv__c3'), hd = make(hc, 'hero'); let m = [0, 0], tm = [0, 0], t0 = 0, run = false, q = 0;
-  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') tm = [e.clientX / innerWidth - .5, e.clientY / innerHeight - .5]; }, { passive: true });
-  const loop = n => { if (fv.getBoundingClientRect().bottom < 0 || document.hidden) { run = false; return; } t0 = t0 || n; const s = (n - t0) / 1000, au = s < 7.5 ? cl(s / 7.5) : 1; q += (cl(scrollY / innerHeight) - q) * .1; m = m.map((x, i) => x + (tm[i] - x) * .05); hd(Math.min(au, 1 - q * .62), n, m, Math.sin(Math.max(0, s - 7.5) * .28) * .32); requestAnimationFrame(loop); }, wake = () => { if (!run) { run = true; requestAnimationFrame(loop); } };
-  addEventListener('scroll', wake, { passive: true }); document.addEventListener('visibilitychange', wake); wake(); fv.classList.add('go');
+  let m = [0, 0], tm = [0, 0]; addEventListener('pointermove', e => { if (e.pointerType === 'mouse') tm = [e.clientX / innerWidth - .5, e.clientY / innerHeight - .5]; }, { passive: true });
   // 仕事内容：切る・曲げる・つなぐ
-  const st = document.querySelector('[data-stage]'), li = [...st.querySelectorAll('.steps>li')]; let wk; LP.stage(st, (p, n) => { wk = wk || make(st.querySelector('canvas'), 'work'); wk(p, n, m); const i = p < .37 ? 0 : p < .69 ? 1 : 2; li.forEach((l, k) => { l.classList.toggle('on', k === i); l.classList.toggle('was', k < i); }); });
+  const st = document.querySelector('[data-stage]'), li = [...st.querySelectorAll('.steps>li')]; let wk; LP.stage(st, (p, n) => { m = m.map((x, i) => x + (tm[i] - x) * .05); wk = wk || make(st.querySelector('canvas'), 'work'); wk(p, n, m); const i = p < .37 ? 0 : p < .69 ? 1 : 2; li.forEach((l, k) => { l.classList.toggle('on', k === i); l.classList.toggle('was', k < i); }); });
+}
+
+// 最初の画面：溶接の光っている所から、火花を飛ばす
+if (window.LP && !LP.still) sparks();
+function sparks() {
+  const fv = document.querySelector('.fv'), cv = fv.querySelector('.fv__c3'), im = fv.querySelector('.fv__m img'), g = cv.getContext('2d'); if (!g) return; cv.style.display = 'block';
+  const U = .8, V = .8, S = Array.from({ length: 150 }, () => ({ l: 0 })); let run = false, last = 0, w = 0, h = 0, d = 1, gx = 0, gy = 0, k = 1, fl = .6;
+  const fit = () => { w = cv.clientWidth; h = cv.clientHeight; d = Math.min(devicePixelRatio || 1, 1.5); cv.width = w * d; cv.height = h * d; const iw = Math.max(w, h * 1.5), ih = iw / 1.5, [px, py] = getComputedStyle(im).objectPosition.split(' ').map(parseFloat); gx = (w - iw) * px / 100 + U * iw; gy = (h - ih) * py / 100 + V * ih; k = iw / 1000; };
+  const loop = n => { if (fv.getBoundingClientRect().bottom < 0 || document.hidden) { run = false; return; } const t = Math.min(.04, (n - last) / 1000 || .016); last = n; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); g.globalCompositeOperation = 'lighter';
+    fl += (.45 + Math.random() * .55 - fl) * .35; const R = 190 * k * (.8 + fl * .4), q = g.createRadialGradient(gx, gy, 0, gx, gy, R); q.addColorStop(0, `rgba(214,236,255,${fl * .75})`); q.addColorStop(.3, `rgba(120,190,255,${fl * .26})`); q.addColorStop(1, 'rgba(60,130,255,0)'); g.fillStyle = q; g.fillRect(gx - R, gy - R, R * 2, R * 2);
+    let b = Math.random() < .12 ? 9 : 2; g.lineCap = 'round';
+    S.forEach(s => { if (s.l <= 0) { if (b-- <= 0) return; const a = -Math.PI * (.04 + Math.random() * .92), v = (160 + Math.random() * 620) * k; s.l = s.m = .45 + Math.random() * .9; s.x = gx; s.y = gy; s.u = Math.cos(a) * v; s.v = Math.sin(a) * v; s.z = (.7 + Math.random() * 1.7) * Math.max(.8, k); } s.l -= t; s.v += 900 * k * t; s.x += s.u * t; s.y += s.v * t; const e = Math.max(0, s.l / s.m); g.strokeStyle = `rgba(255,${120 + e * 125 | 0},${40 + e * e * 170 | 0},${Math.min(1, e * 1.8)})`; g.lineWidth = s.z; g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x - s.u * .026, s.y - s.v * .026); g.stroke(); });
+    requestAnimationFrame(loop); }, wake = () => { if (!run) { run = true; last = performance.now(); requestAnimationFrame(loop); } };
+  fit(); addEventListener('resize', fit); addEventListener('scroll', wake, { passive: true }); document.addEventListener('visibilitychange', wake); wake();
 }

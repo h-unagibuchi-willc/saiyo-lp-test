@@ -1,9 +1,18 @@
-/* 見本運輸：最初の画面は、運転席から見た道の写真を走っているように動かす。1日の流れは、時刻ごとの写真をめくる */
+/* 見本運輸：最初の画面は、トラックの後ろへ街の光を流す。大きな写真の帯は、運転席から見た道を走っているように動かす。1日の流れは、時刻ごとの写真をめくる */
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), sg = (p, a, b) => { const t = cl((p - a) / (b - a)); return t * t * (3 - 2 * t); };
-if (window.LP && !LP.still) { LP.on(); day(); try { road(); } catch (e) { /* 描けないときは写真のまま */ } }
+if (window.LP && !LP.still) { LP.on(); day(); light(); try { road(); } catch (e) { /* 描けないときは写真のまま */ } }
+
+function light() { // 手前を流れる光の筋
+  const fv = document.querySelector('.fv'), cv = fv.querySelector('.fv__3'), c = cv.getContext('2d'); let w = 0, h = 0, run = false, last = 0; const S = [], R = Math.random;
+  const put = (s, first) => { const near = R(); s.v = 1.1 + near * 2.1; s.l = .12 + R() * .3; s.x = first ? R() * 1.6 : 1 + R() * .7; s.y = R() < .6 ? .04 + R() * .3 : .8 + R() * .18; s.b = .8 + near * 2.2; s.a = .12 + R() * .42; s.c = R() < .62 ? '255,190,96' : R() < .5 ? '255,112,40' : '205,226,255'; return s; };
+  for (let i = 0; i < 26; i++) S.push(put({}, true));
+  const loop = n => { if (fv.getBoundingClientRect().bottom < 0 || document.hidden) { run = false; fv.classList.add('tm'); return; } const dt = Math.min(.05, (n - last) / 1000 || .016); last = n; const d = Math.min(devicePixelRatio || 1, 1.5), W = Math.round(cv.clientWidth * d), H = Math.round(cv.clientHeight * d); if (W !== w || H !== h) { cv.width = w = W; cv.height = h = H; }
+    c.clearRect(0, 0, w, h); const m = innerWidth <= 800; for (const s of S) { s.x -= s.v * dt; if (s.x + s.l < 0) put(s); const x = s.x * w, y = (m ? s.y * .62 : s.y) * h, l = s.l * w, g = c.createLinearGradient(x, 0, x + l, 0); g.addColorStop(0, `rgba(${s.c},${s.a})`); g.addColorStop(.12, `rgba(${s.c},${s.a})`); g.addColorStop(1, `rgba(${s.c},0)`); c.fillStyle = g; c.fillRect(x, y, l, s.b * d); } requestAnimationFrame(loop); };
+  const kick = () => { if (!run) { run = true; fv.classList.remove('tm'); last = performance.now(); requestAnimationFrame(loop); } }; kick(); addEventListener('scroll', () => { if (fv.getBoundingClientRect().bottom > 0) kick(); }, { passive: true }); document.addEventListener('visibilitychange', kick);
+}
 
 function road() {
-  const fv = document.querySelector('.fv'), cv = fv.querySelector('.fv__3'), g = cv.getContext('webgl', { antialias: false }); if (!g) return;
+  const fv = document.querySelector('.band'), cv = fv.querySelector('.band__c'), g = cv.getContext('webgl', { antialias: false }); if (!g) return;
   const sh = (t, s) => { const o = g.createShader(t); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(o)); return o; };
   const P = g.createProgram(); g.attachShader(P, sh(g.VERTEX_SHADER, 'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}'));
   // 遠くの一点から手前へ、距離に合わせて画素を流す。空は動かさない
@@ -16,10 +25,10 @@ function road() {
   g.linkProgram(P); g.useProgram(P); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.bindAttribLocation(P, 0, 'a'); const la = g.getAttribLocation(P, 'a'); g.enableVertexAttribArray(la); g.vertexAttribPointer(la, 2, g.FLOAT, false, 0, 0);
   const U = n => g.getUniformLocation(P, n), u = { vp: U('vp'), an: U('an'), sp: U('sp'), t: U('t'), dk: U('dk'), sd: U('sd') }, VP = [.53, .525];
   let run = false, last = 0, t = 0, q = 0, mx = 0, tx = 0, t0 = 0;
-  const loop = n => { if (fv.getBoundingClientRect().bottom < 0 || document.hidden) { run = false; return; } const dt = Math.min(.05, (n - last) / 1000 || .016); last = n; t0 = t0 || n;
+  const loop = n => { const bx = fv.getBoundingClientRect(); if (bx.bottom < 0 || bx.top > innerHeight || document.hidden) { run = false; return; } const dt = Math.min(.05, (n - last) / 1000 || .016); last = n; t0 = t0 || n;
     const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(devicePixelRatio || 1, 1.5), W = Math.round(w * dpr), H = Math.round(h * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; g.viewport(0, 0, W, H); }
-    q += (cl(scrollY / innerHeight) - q) * .1; mx += (tx - mx) * .05; const sd = .55 + .45 * sg((n - t0) / 1000, 0, 2.4) + q * .7; t += dt * .62 * sd;
-    const nar = innerWidth <= 800, ax = nar ? .5 : .64, ay = nar ? .4 : .5, A = w / h, z = (nar ? 1.04 : 1.3); let sx, sy; if (A > 1.5) { sx = 1 / z; sy = 1.5 / A / z; } else { sy = 1 / z; sx = A / 1.5 / z; }
+    q += (cl(1 - bx.top / innerHeight) - q) * .1; mx += (tx - mx) * .05; const sd = .55 + .45 * sg((n - t0) / 1000, 0, 2.4) + q * .7; t += dt * .62 * sd;
+    const nar = innerWidth <= 800, ax = .5, ay = nar ? .42 : .46, A = w / h, z = (nar ? 1.04 : 1.3); let sx, sy; if (A > 1.5) { sx = 1 / z; sy = 1.5 / A / z; } else { sy = 1 / z; sx = A / 1.5 / z; }
     const fit = (v, a, s) => { const o = v - a * s; return a + (o < 0 ? o / s : o + s > 1 ? (o + s - 1) / s : 0); };
     g.uniform2f(u.vp, VP[0], VP[1]); g.uniform2f(u.an, fit(VP[0], ax + mx * -.012, sx), fit(VP[1], ay, sy)); g.uniform2f(u.sp, sx, sy); g.uniform1f(u.t, t); g.uniform1f(u.sd, sd); g.uniform1f(u.dk, .5 + .5 * sg(q, 0, .8)); g.drawArrays(g.TRIANGLES, 0, 3); requestAnimationFrame(loop); };
   const kick = () => { if (!run) { run = true; last = performance.now(); requestAnimationFrame(loop); } };
