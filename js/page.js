@@ -31,11 +31,14 @@
   // 撮影の有無：料金と申し込みを連動
   const sync = v => { $$('[name=ps],[name=shoot]').forEach(r => { r.checked = r.value === v; }); const y = $('[data-yen]'), t = v === '1' ? '20' : '10'; if (y.textContent !== t) { y.textContent = t; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) y.animate([{ transform: 'translateY(.22em)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' }); } };
   $$('[name=ps],[name=shoot]').forEach(r => r.addEventListener('change', () => sync(r.value)));
+  // 申し込みと相談の切り替え。見本ページの帯からは ?want=1 で来る
+  const want = v => { $$('[name=want]').forEach(r => { r.checked = r.value === v; }); $$('[data-w]').forEach(e => { e.hidden = e.dataset.w !== v; }); $('[data-send]').textContent = v === '1' ? '相談を送る' : '申し込む'; };
+  $$('[name=want]').forEach(r => r.addEventListener('change', () => want(r.value))); $$('a[href="#apply"]').forEach(a => a.addEventListener('click', () => want(a.dataset.want || '0'))); if (new URLSearchParams(location.search).get('want') === '1') want('1');
   const form = $('[data-form]'), msg = $('.msg'), chk = i => { const c = i.type === 'checkbox', bad = c ? !i.checked : !i.value.trim(), mail = !bad && i.type === 'email' && !i.validity.valid, p = i.closest('.f'); let e = $('.er', p);
     if (!bad && !mail) { e && e.remove(); i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); return true; }
     if (!e) { e = document.createElement('span'); e.className = 'er'; e.id = 'er-' + i.name; p.append(e); } e.textContent = c ? '同意が必要です。' : mail ? 'メールアドレスに間違いがないか、ご確認ください。' : '入力してください。'; i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', e.id); return false; };
   $$('[required]', form).forEach(i => i.addEventListener(i.type === 'checkbox' ? 'change' : 'blur', () => i.hasAttribute('aria-invalid') && chk(i)));
   form.addEventListener('submit', async e => { e.preventDefault(); const bad = $$('[required]', form).filter(i => !chk(i)); if (bad.length) { bad[0].focus(); return; }
     if (!form.dataset.endpoint) { msg.textContent = 'このフォームは準備中です。入力内容は送信されていません。'; return; }
-    try { const r = await fetch(form.dataset.endpoint, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } }); if (!r.ok) throw 0; form.reset(); sync('0'); msg.textContent = 'お申し込みを受け付けました。2営業日以内に、メールでご連絡します。'; } catch { msg.textContent = '送信できませんでした。時間をおいて、もう一度お試しください。'; } });
+    if (form.dataset.busy) return; form.dataset.busy = 1; msg.textContent = '送信しています。'; try { const r = await fetch(form.dataset.endpoint, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } }); if (!r.ok) throw 0; const talk = $('[name=want]:checked').value === '1'; window.track && track('generate_lead', { want: talk ? '相談' : '申し込み', shoot: $('[name=shoot]:checked').value === '1' ? '撮影あり' : '撮影なし' }); form.reset(); sync('0'); want(talk ? '1' : '0'); msg.textContent = (talk ? 'ご相談' : 'お申し込み') + 'を受け付けました。2営業日以内に、メールでご連絡します。'; } catch { msg.textContent = '送信できませんでした。時間をおいて、もう一度お試しください。'; } delete form.dataset.busy; });
 })();
