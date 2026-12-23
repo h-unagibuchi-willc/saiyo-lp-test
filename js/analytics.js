@@ -9,6 +9,6 @@
   if (CLARITY) { window.clarity = window.clarity || function () { (clarity.q = clarity.q || []).push(arguments); }; add('https://www.clarity.ms/tag/' + CLARITY); }
   // 販売ページ：申し込みボタン、見本を開くボタン、フォームの書き始め
   addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href]'); if (!a) return; const h = a.getAttribute('href'), w = a.closest('section[id],header,footer,.fx,.dr'), place = w ? w.id || w.className.split(' ')[0] || w.tagName.toLowerCase() : 'page';
-    if (h === '#apply') track('cta_click', { place }); else if (/^samples\//.test(h)) track('sample_open', { sample: h.split('/')[1] }); });
+    if (/#apply$/.test(h)) track('cta_click', { place: a.closest('.ad') ? 'sample_' + location.pathname.split('/')[2] : place, want: a.dataset.want === '1' || /want=1/.test(h) ? '相談' : '申し込み' }); else if (/^samples\//.test(h)) track('sample_open', { sample: h.split('/')[1] }); });
   const f = document.querySelector('[data-form][data-endpoint]'); f && f.addEventListener('focusin', () => track('apply_start'), { once: true });
 })();

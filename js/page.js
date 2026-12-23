@@ -1,8 +1,8 @@
 (() => {
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' }); $$('[data-r]').forEach(e => io.observe(e));
-  // 中身：読んでいる項目に合わせて、右の1枚を動かす
-  const li = $$('.pg li'), im = $('.dev img'), bar = $('.bar i'), hd = $('.hd'), fx = $('.fx'), hero = $('.hero'), ap = $('.apply'); let cur = 0, q = false;
+  // 中身：スクロールの進み具合か、マウスを乗せた項目に合わせて、右の1枚を動かす
+  const li = $$('.pg li'), im = $('.dev img'), bar = $('.bar i'), hd = $('.hd'), fx = $('.fx'), hero = $('.hero'), ap = $('.apply'); const pg = $('.pg'); let cur = 0, at = 0, q = false; li.forEach((l, i) => l.addEventListener('pointerenter', () => go(i)));
   const go = i => { cur = i; li.forEach((l, k) => l.classList.toggle('on', k === i)); im.style.transform = `translateY(${-li[i].dataset.y}%)`; bar.style.transform = `scaleY(${(i + 1) / li.length})`; };
   // 主役：浮かんだ部品が、スクロールで1枚に組み上がる
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches, cam = $('.cam'), sc = $('.scene'), pl = $$('.pl').map(e => ({ e, i: +e.style.getPropertyValue('--i'), o: +e.style.getPropertyValue('--o'), h: +e.style.getPropertyValue('--h') })), TOT = pl.reduce((a, p) => a + p.h, 0);
@@ -24,18 +24,25 @@
   const jump = () => { const i = scs.findIndex(s => '#' + s.id === location.hash); if (i < 0) return; const r = st.getBoundingClientRect(); scrollTo({ top: scrollY + (pin() ? r.top + (r.height - innerHeight) * (i + .25) / 3 : scs[i].getBoundingClientRect().top - 62), behavior: 'instant' }); };
   addEventListener('load', () => setTimeout(jump, 60)); addEventListener('hashchange', jump);
   const upd = () => { q = false; const H = innerHeight, hr = hero.getBoundingClientRect(); P = still ? 0 : cl(-hr.top / (hr.height - H)); wake(); stage(); hd.classList.toggle('on', hr.bottom < 76); fx.classList.toggle('on', hr.bottom < H * .5 && ap.getBoundingClientRect().top > H * .8);
-    if (innerWidth >= 900) { let b = 0; li.forEach((l, k) => { if (l.getBoundingClientRect().top < H * .52) b = k; }); if (b !== cur) go(b); } };
+    if (innerWidth >= 900) { const r = pg.getBoundingClientRect(), b = Math.min(li.length - 1, Math.floor(cl((H * .55 - r.top) / (H * .75)) * li.length)); if (b !== at) { at = b; go(b); } } };
   addEventListener('scroll', () => { if (!q) { q = true; requestAnimationFrame(upd); } }, { passive: true }); addEventListener('resize', upd); go(0); upd();
   const mb = $('.mb'), dr = $('.dr'), menu = v => { mb.setAttribute('aria-expanded', v); dr.hidden = !v; document.body.style.overflow = v ? 'hidden' : ''; };
   mb.addEventListener('click', () => menu(dr.hidden)); $$('a', dr).forEach(a => a.addEventListener('click', () => menu(false))); addEventListener('keydown', e => { if (e.key === 'Escape' && !dr.hidden) { menu(false); mb.focus(); } }); matchMedia('(min-width:1061px)').addEventListener('change', () => menu(false));
   // 撮影の有無：料金と申し込みを連動
   const sync = v => { $$('[name=ps],[name=shoot]').forEach(r => { r.checked = r.value === v; }); const y = $('[data-yen]'), t = v === '1' ? '20' : '10'; if (y.textContent !== t) { y.textContent = t; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) y.animate([{ transform: 'translateY(.22em)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' }); } };
   $$('[name=ps],[name=shoot]').forEach(r => r.addEventListener('change', () => sync(r.value)));
+  // 申し込みと相談の切り替え。見本ページの帯からは ?want=1 で来る
+  const want = v => { $$('[name=want]').forEach(r => { r.checked = r.value === v; }); $$('[data-w]').forEach(e => { e.hidden = e.dataset.w !== v; }); $('[data-send]').textContent = v === '1' ? '相談を送る' : '申し込む'; };
+  $$('[name=want]').forEach(r => r.addEventListener('change', () => want(r.value))); $$('a[href="#apply"]').forEach(a => a.addEventListener('click', () => want(a.dataset.want || '0'))); if (new URLSearchParams(location.search).get('want') === '1') want('1');
+  // 見本ページの帯から来たとき：画像の読み込みで位置がずれるので、触られるまでの間だけフォームに合わせ直す
+  if (location.hash === '#apply') { let stop = false; ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(n => addEventListener(n, () => { stop = true; }, { once: true, passive: true })); const t0 = performance.now(), fit = () => { if (stop || performance.now() - t0 > 4000) return; if (Math.abs(ap.getBoundingClientRect().top - 62) > 24) scrollTo({ top: scrollY + ap.getBoundingClientRect().top - 62, behavior: 'instant' }); setTimeout(fit, 150); }; fit(); }
+  // 申し込みの期日：過ぎたら次の期日に替わり、その後は消える
+  const day = new Date(Date.now() + 324e5).toISOString().slice(0, 10); $$('[data-until]').forEach(e => { e.hidden = day > e.dataset.until || day < (e.dataset.from || ''); });
   const form = $('[data-form]'), msg = $('.msg'), chk = i => { const c = i.type === 'checkbox', bad = c ? !i.checked : !i.value.trim(), mail = !bad && i.type === 'email' && !i.validity.valid, p = i.closest('.f'); let e = $('.er', p);
     if (!bad && !mail) { e && e.remove(); i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); return true; }
     if (!e) { e = document.createElement('span'); e.className = 'er'; e.id = 'er-' + i.name; p.append(e); } e.textContent = c ? '同意が必要です。' : mail ? 'メールアドレスに間違いがないか、ご確認ください。' : '入力してください。'; i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', e.id); return false; };
   $$('[required]', form).forEach(i => i.addEventListener(i.type === 'checkbox' ? 'change' : 'blur', () => i.hasAttribute('aria-invalid') && chk(i)));
   form.addEventListener('submit', async e => { e.preventDefault(); const bad = $$('[required]', form).filter(i => !chk(i)); if (bad.length) { bad[0].focus(); return; }
     if (!form.dataset.endpoint) { msg.textContent = 'このフォームは準備中です。入力内容は送信されていません。'; return; }
-    if (form.dataset.busy) return; form.dataset.busy = 1; msg.textContent = '送信しています。'; try { const r = await fetch(form.dataset.endpoint, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } }); if (!r.ok) throw 0; window.track && track('generate_lead', { shoot: $('[name=shoot]:checked').value === '1' ? '撮影あり' : '撮影なし' }); form.reset(); sync('0'); msg.textContent = 'お申し込みを受け付けました。2営業日以内に、メールでご連絡します。'; } catch { msg.textContent = '送信できませんでした。時間をおいて、もう一度お試しください。'; } delete form.dataset.busy; });
+    if (form.dataset.busy) return; form.dataset.busy = 1; msg.textContent = '送信しています。'; try { const r = await fetch(form.dataset.endpoint, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } }); if (!r.ok) throw 0; const talk = $('[name=want]:checked').value === '1'; window.track && track('generate_lead', { want: talk ? '相談' : '申し込み', shoot: $('[name=shoot]:checked').value === '1' ? '撮影あり' : '撮影なし' }); form.reset(); sync('0'); want(talk ? '1' : '0'); msg.textContent = (talk ? 'ご相談' : 'お申し込み') + 'を受け付けました。2営業日以内に、メールでご連絡します。'; } catch { msg.textContent = '送信できませんでした。時間をおいて、もう一度お試しください。'; } delete form.dataset.busy; });
 })();

@@ -18,7 +18,8 @@ $line = function (string $k, int $max): string {
   $v = $_POST[$k] ?? ''; if (!is_string($v) || !mb_check_encoding($v, 'UTF-8')) return '';
   return mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F\x{2028}\x{2029}]+/u', ' ', $v)), 0, $max);
 };
-$company = $line('company', 100); $name = $line('name', 60); $email = $line('email', 200); $tel = $line('tel', 30); $job = $line('job', 200); $url = $line('url', 300);
+$company = $line('company', 100); $name = $line('name', 60); $email = $line('email', 200); $tel = $line('tel', 30); $job = $line('job', 200); $url = $line('url', 300); $q = $line('q', 1000);
+$talk = ($_POST['want'] ?? '0') === '1'; $kind = $talk ? '相談' : '申し込み'; // 1＝まず相談したい
 if ($company === '' || $name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || ($_POST['pp'] ?? '') === '') out(422, false);
 
 // 同じ相手からの連続送信は、10分に5回まで
@@ -33,12 +34,12 @@ if ($h) {
 
 $or = fn(string $v): string => $v === '' ? '（未記入）' : $v;
 $body = implode("\n", [
-  '「最強の採用LP制作」' . ($c['label'] ?? '') . 'のページから、申し込みがありました。',
+  '「最強の採用LP制作」' . ($c['label'] ?? '') . 'のページから、' . $kind . 'がありました。',
   '2営業日以内に、メールでご連絡ください（ページにそう書いています）。', '',
   '会社名：' . $company, 'お名前：' . $name, 'メール：' . $email, '電話番号：' . $or($tel), '募集したい職種：' . $or($job), '今のホームページ：' . $or($url),
-  '写真：' . (($_POST['shoot'] ?? '0') === '1' ? '撮影も頼む（＋10万円）' : '写真がある'), '',
+  $talk ? '相談したいこと：' . $or($q) . "\n" . '※返信には「御社なら最初の画面で何を見せるか」も一言添えてください（ページでお約束しています）。' : '写真：' . (($_POST['shoot'] ?? '0') === '1' ? '撮影も頼む（＋10万円）' : '写真がある'), '',
   '受付：' . (new DateTime('now', new DateTimeZone('Asia/Tokyo')))->format('Y/m/d H:i'),
-  'このメールに返信すると、申し込んだ方へ直接届きます。',
+  'このメールに返信すると、' . ($talk ? '相談した' : '申し込んだ') . '方へ直接届きます。',
 ]);
 // Xserver の mail() は、同じサーバーに載っているドメイン（willc.co.jp、w-ace.co.jp など）宛てを
 // 外へ出さず、サーバー内で処理してしまう。そのため、宛先の受信サーバー（MX）へ直接渡す。受け取りの返事が確認できたときだけ「成功」とする
@@ -78,7 +79,7 @@ $mail = fn(string $to, string $fromName, string $replyTo, string $subject, strin
 $direct = fn(array $m, string $mx = 'smtp.google.com'): bool => deliver($m['to'], $c['from'], implode("\r\n", array_merge($m['head'], ['To: <' . $m['to'] . '>', 'Subject: ' . $m['subject'], '', $m['body']])), $mx);
 
 // 1. 営業チームへの通知。これが届いたときだけ、画面に「受け付けました」と出す
-if (!$direct($mail($c['to'], '採用LP 申し込みフォーム', $email, '【採用LP' . ($c['label'] ?? '') . '】申し込み：' . $company, $body))) out(502, false);
+if (!$direct($mail($c['to'], '採用LP 申し込みフォーム', $email, '【採用LP' . ($c['label'] ?? '') . '】' . $kind . '：' . $company, $body))) out(502, false);
 
 // 2. 申し込んだ方への確認メール。送れなくても申し込みは成立しているので、記録だけして先へ進む
 //    他人のアドレスを入れて迷惑メールに使われないよう、入力内容は載せない。名前も、URLなどが混ざっていれば載せない
@@ -87,7 +88,12 @@ $via = 'skip';
 if (!is_file($key) || filemtime($key) < time() - 600) { // 同じアドレスへは10分に1通まで
   @touch($key);
   $hello = mb_strlen($name) <= 30 && !preg_match('~[/:@.．。<>]|www|http~iu', $name) ? $name . " 様\n\n" : '';
-  $reply = $mail($email, 'ウィルク株式会社', $c['to'], '【最強の採用LP制作】お申し込みを受け付けました', $hello . implode("\n", [
+  $reply = $mail($email, 'ウィルク株式会社', $c['to'], $talk ? '【最強の採用LP制作】ご相談を受け付けました' : '【最強の採用LP制作】お申し込みを受け付けました', $hello . implode("\n", $talk ? [
+    '「最強の採用LP制作」にご相談いただき、ありがとうございます。',
+    '2営業日以内に、メールでお答えします。御社なら最初の画面で何を見せるか、その案も添えます。ご相談に費用はかかりません。', '',
+    'ご不明な点は、このメールにそのままご返信ください。', '',
+    'ウィルク株式会社', 'https://' . HOST . '/',
+  ] : [
     '「最強の採用LP制作」にお申し込みいただき、ありがとうございます。',
     '2営業日以内に、作る内容と費用をメールでお送りします。',
     'ご契約は、お送りする内容と費用をご確認いただいたあとになります。お申し込みの時点では、費用はかかりません。', '',
